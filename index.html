@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Mobile-Friendly Fighting Game</title>
+  <style>
+    :root{ --bg:#0b1220; --floor:#17202b; --p1:#ff5a5a; --p2:#57c7ff; --ui:#e6eef6 }
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, sans-serif;background:#0b1220;color:var(--ui);touch-action:none;}
+    #wrap{padding:10px;max-width:900px;margin:auto;}
+    canvas{width:100%;height:360px;background:#07101a;border-radius:10px;}
+
+    /* Touch controls */
+    .controls{
+      position:relative;
+      width:100%;
+      height:200px;
+      margin-top:10px;
+      display:flex;
+      justify-content:space-between;
+    }
+    .pad{
+      width:45%;
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      justify-content:center;
+      align-items:center;
+    }
+    .btn{
+      width:80px;height:80px;
+      background:#111827dd;
+      border:1px solid rgba(255,255,255,0.1);
+      border-radius:14px;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      color:white;
+      font-size:28px;
+      user-select:none;
+    }
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <h2>Mobile 2-Player Fighting Game</h2>
+  <canvas id="c" width="1200" height="600"></canvas>
+
+  <!-- MOBILE TOUCH CONTROLS -->
+  <div class="controls">
+    <!-- PLAYER 1 TOUCH PAD -->
+    <div class="pad" id="p1Pad">
+      <div class="btn" data-k="a">◀</div>
+      <div class="btn" data-k="d">▶</div>
+      <div class="btn" data-k="w">⤒</div>
+      <div class="btn" data-k="f" style="background:#ff5a5add">⚔</div>
+    </div>
+
+    <!-- PLAYER 2 TOUCH PAD -->
+    <div class="pad" id="p2Pad">
+      <div class="btn" data-k="arrowleft">◀</div>
+      <div class="btn" data-k="arrowright">▶</div>
+      <div class="btn" data-k="arrowup">⤒</div>
+      <div class="btn" data-k="l" style="background:#57c7ffdd">⚔</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const floorY = H - 110;
+let keys = {};
+
+// --- MOBILE TOUCH BUTTON HANDLERS ---
+function bindPad(id){
+  const pad = document.getElementById(id);
+  pad.querySelectorAll('.btn').forEach(btn=>{
+    const k = btn.dataset.k;
+    btn.addEventListener('touchstart', e=>{ keys[k] = true; e.preventDefault(); });
+    btn.addEventListener('touchend', e=>{ keys[k] = false; e.preventDefault(); });
+    btn.addEventListener('touchcancel', e=>{ keys[k] = false; e.preventDefault(); });
+  });
+}
+bindPad('p1Pad');
+bindPad('p2Pad');
+
+// KEYBOARD SUPPORT TOO
+window.addEventListener('keydown', e=>{ keys[e.key.toLowerCase()] = true; });
+window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; });
+
+class Fighter{
+  constructor(x,color){
+    this.x=x;this.y=floorY;this.w=48;this.h=96;
+    this.vx=0;this.vy=0;this.dir=1;this.onGround=true;
+    this.color=color;this.health=100;this.isAttacking=0;
+  }
+  rect(){return{x:this.x-this.w/2,y:this.y-this.h,w:this.w,h:this.h};}
+  attackBox(){
+    const r=this.rect();
+    return{
+      x:this.dir>0?r.x+r.w:r.x-40,
+      y:r.y+r.h-50,
+      w:40,h:20
+    };
+  }
+}
+
+const p1=new Fighter(260,'#ff5a5a');
+const p2=new Fighter(W-260,'#57c7ff');p2.dir=-1;
+
+let last=0;let state='fight';
+const gravity=0.9;
+
+function rectsOverlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+
+function update(){
+  // PLAYER 1
+  if(keys['a']){p1.vx=-5;p1.dir=-1;} else if(keys['d']){p1.vx=5;p1.dir=1;} else p1.vx=0;
+  if(keys['w']&&p1.onGround){p1.vy=-16;p1.onGround=false;}
+  if(keys['f']&&!p1.isAttacking){p1.isAttacking=12;}
+
+  // PLAYER 2
+  if(keys['arrowleft']){p2.vx=-5;p2.dir=-1;} else if(keys['arrowright']){p2.vx=5;p2.dir=1;} else p2.vx=0;
+  if(keys['arrowup']&&p2.onGround){p2.vy=-16;p2.onGround=false;}
+  if(keys['l']&&!p2.isAttacking){p2.isAttacking=12;}
+
+  for(const p of [p1,p2]){
+    p.vy+=gravity;
+    p.x+=p.vx;
+    p.y+=p.vy;
+    if(p.y>floorY){p.y=floorY;p.vy=0;p.onGround=true;}
+    p.x=Math.max(60,Math.min(W-60,p.x));
+    if(p.isAttacking>0)p.isAttacking--;
+  }
+
+  // FACING
+  if(p1.x<p2.x){p1.dir=1;p2.dir=-1;} else{p1.dir=-1;p2.dir=1;}
+
+  // HIT DETECT
+  if(p1.isAttacking===6 && rectsOverlap(p1.attackBox(),p2.rect())) p2.health-=10;
+  if(p2.isAttacking===6 && rectsOverlap(p2.attackBox(),p1.rect())) p1.health-=10;
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#07101a';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#0d1720';ctx.fillRect(40,floorY+2,W-80,80);
+
+  [p1,p2].forEach(p=>{
+    const r=p.rect();
+    ctx.fillStyle=p.color;
+    ctx.fillRect(r.x,r.y,r.w,r.h);
+    if(p.isAttacking){const a=p.attackBox();ctx.fillStyle='rgba(255,255,255,0.2)';ctx.fillRect(a.x,a.y,a.w,a.h);}
+  });
+}
+
+function loop(ts){update();draw();requestAnimationFrame(loop);} loop();
+</script>
+</body>
+</html>
